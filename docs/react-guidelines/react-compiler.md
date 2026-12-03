@@ -8,7 +8,7 @@ We are incrementally adopting the compiler across all of our React codebases, wh
 
 When React Compiler is enabled, **do not** use `useMemo`, `useCallback`, or `React.memo` — the compiler handles memoization automatically, and adding manual memoization on top of the compiler is redundant.
 
-**How to check if React Compiler is enabled:** Look for `babel-plugin-react-compiler` (or its equivalent) in the project's build config (Babel, Vite, or webpack). The presence of `@doist/react-compiler-tracker` or a `.react-compiler.rec.json` file alone does **not** mean the compiler is active — these only track violations.
+**How to check if React Compiler is enabled:** Look for `babel-plugin-react-compiler` (or its equivalent) in the project's build config (Babel, Vite, or webpack). The presence of `@todoist/react-compiler-tracker` or a `.react-compiler.rec.json` file alone does **not** mean the compiler is active — these only track violations.
 
 If you find existing `useMemo` or `useCallback` calls in compiler-enabled code, they can be safely removed. See the [Mismatched useMemo dependencies](#mismatched-usememo-dependencies) fix pattern for guidance on handling existing manual memoization that the compiler flags.
 
@@ -23,7 +23,7 @@ If you find existing `useMemo` or `useCallback` calls in compiler-enabled code, 
 
 When working on React components or hooks in this codebase, follow this workflow:
 
-> **Important:** Do NOT use ESLint to check for compiler violations. The `eslint-plugin-react-hooks` rules must still pass, but they are not an indicator of whether compiler violations exist. The project uses `@doist/react-compiler-tracker` which tracks violations at the file level via `.react-compiler.rec.json`. Always use the CLI commands shown below.
+> **Important:** Do NOT use ESLint to check for compiler violations. The `eslint-plugin-react-hooks` rules must still pass, but they are not an indicator of whether compiler violations exist. The project uses `@todoist/react-compiler-tracker` which tracks violations at the file level via `.react-compiler.rec.json`. Always use the CLI commands shown below.
 
 ### 1. Check if the file needs attention
 
@@ -37,7 +37,7 @@ Look up the file in `.react-compiler.rec.json`:
 Run the tracker with `--show-errors` to see exact errors:
 
 ```bash
-npx @doist/react-compiler-tracker --check-files --show-errors src/path/to/file.tsx
+npx @todoist/react-compiler-tracker --check-files --show-errors src/path/to/file.tsx
 ```
 
 Example output:
@@ -60,7 +60,7 @@ Use the patterns in [Fix patterns](#fix-patterns) to fix each violation. Focus o
 ### 4. Verify the fix
 
 ```bash
-npx @doist/react-compiler-tracker --check-files src/path/to/file.tsx
+npx @todoist/react-compiler-tracker --check-files src/path/to/file.tsx
 ```
 
 The tool compares current errors against `.react-compiler.rec.json`:
@@ -86,9 +86,9 @@ A quick way to identify violations visually is to install the [React Compiler Ma
 
 ## Violation tracking
 
-We use [`@doist/react-compiler-tracker`](https://github.com/Doist/react-compiler-tracker) to track modules that the compiler cannot optimize.
+We use [`@todoist/react-compiler-tracker`](https://github.com/todoist/react-compiler-tracker) to track modules that the compiler cannot optimize.
 
-Violations are recorded in a [`.react-compiler.rec.json`](https://github.com/Doist/todoist-web/blob/main/.react-compiler.rec.json), where each entry tracks the number of violations in that file:
+Violations are recorded in a [`.react-compiler.rec.json`](https://github.com/todoist/todoist-web/blob/main/.react-compiler.rec.json), where each entry tracks the number of violations in that file:
 
 ```json
 {
