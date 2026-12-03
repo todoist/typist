@@ -20,12 +20,12 @@ If `doistbot` is not available, stop. Do not install it automatically. Tell the 
 ```text
 Doistbot CLI is required for this skill. Install it first:
 
-brew install Doist/tap/doistbot-cli
+brew install todoist/tap/doistbot-cli
 doistbot setup
 
 Or with npm:
 
-npm install -g @doist/doistbot-cli
+npm install -g @todoist/doistbot-cli
 doistbot setup
 
 Then rerun the skill.
@@ -40,7 +40,7 @@ brew update && brew upgrade doistbot-cli
 
 Or with npm:
 
-npm install -g @doist/doistbot-cli@latest
+npm install -g @todoist/doistbot-cli@latest
 
 Then rerun the skill.
 ```
