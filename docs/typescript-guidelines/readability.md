@@ -74,3 +74,48 @@ for (const task of tasks) {
     visibleTasks.push(task)
 }
 ```
+
+## Bound Every Loop
+
+Bound every loop in its header. Do not write `for (;;)` or `while (true)`. Iterate the data with `for...of`, or put the exit test in the `while` condition.
+
+When you trim a list to a size budget, measure each item once and cut the list in one pass. Do not rebuild and measure the whole list after each removal.
+
+```typescript
+// Avoid
+function takeWithinBudget(items: Item[], budget: number): Item[] {
+    let kept = items
+
+    for (;;) {
+        const keptLength = JSON.stringify(kept.map(toModelItem)).length
+
+        if (keptLength <= budget || kept.length === 0) {
+            return kept
+        }
+
+        kept = kept.slice(0, -1)
+    }
+}
+
+// Prefer
+const OPENING_BRACKET_LENGTH = 1
+const SEPARATOR_LENGTH = 1
+
+function takeWithinBudget(items: Item[], budget: number): Item[] {
+    const kept: Item[] = []
+    let totalLength = OPENING_BRACKET_LENGTH
+
+    for (const item of items) {
+        const itemLength = JSON.stringify(toModelItem(item)).length + SEPARATOR_LENGTH
+
+        if (totalLength + itemLength > budget) {
+            break
+        }
+
+        totalLength += itemLength
+        kept.push(item)
+    }
+
+    return kept
+}
+```
