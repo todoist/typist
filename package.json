@@ -139,7 +139,7 @@
         "boring-avatars": "2.0.4",
         "classnames": "2.5.1",
         "github-markdown-css": "5.9.0",
-        "jsdom": "31.2.0",
+        "jsdom": "31.3.0",
         "lefthook": "2.3.2",
         "npm-run-all-next": "1.4.2",
         "oxfmt": "0.82.0",
