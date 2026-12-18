@@ -8,7 +8,12 @@ We are incrementally adopting the compiler across all of our React codebases, wh
 
 When React Compiler is enabled, **do not** use `useMemo`, `useCallback`, or `React.memo` — the compiler handles memoization automatically, and adding manual memoization on top of the compiler is redundant.
 
-**How to check if React Compiler is enabled:** Look for `babel-plugin-react-compiler` (or its equivalent) in the project's build config (Babel, Vite, or webpack). The presence of `@todoist/react-compiler-tracker` or a `.react-compiler.rec.json` file alone does **not** mean the compiler is active — these only track violations.
+**How to check if React Compiler is enabled:** Look for the compiler in the project's build config:
+
+- **Babel:** `babel-plugin-react-compiler` (or its equivalent, such as `reactCompilerPreset` from `@vitejs/plugin-react`) in the Babel, Vite, or webpack config.
+- **Oxc:** the `compiler` option of `@vitejs/plugin-react` in the Vite config, such as `react({ compiler: true })`, which uses `oxc-transform-react`.
+
+The presence of `@todoist/react-compiler-tracker` or a `.react-compiler.rec.json` file alone does **not** mean the compiler is active — these only track violations.
 
 If you find existing `useMemo` or `useCallback` calls in compiler-enabled code, they can be safely removed. See the [Mismatched useMemo dependencies](#mismatched-usememo-dependencies) fix pattern for guidance on handling existing manual memoization that the compiler flags.
 
@@ -23,14 +28,14 @@ If you find existing `useMemo` or `useCallback` calls in compiler-enabled code, 
 
 When working on React components or hooks in this codebase, follow this workflow:
 
-> **Important:** Do NOT use ESLint to check for compiler violations. The `eslint-plugin-react-hooks` rules must still pass, but they are not an indicator of whether compiler violations exist. The project uses `@todoist/react-compiler-tracker` which tracks violations at the file level via `.react-compiler.rec.json`. Always use the CLI commands shown below.
+> **Important:** Do NOT use ESLint to check for compiler violations. The `eslint-plugin-react-hooks` rules must still pass, but they are not an indicator of whether compiler violations exist. The project uses `@todoist/react-compiler-tracker` which tracks violations at the file level via `.react-compiler.rec.json`. Always use the CLI commands shown below. They are the same for both [tracker versions](#which-tracker-version-does-my-repo-use).
 
 ### 1. Check if the file needs attention
 
 Look up the file in `.react-compiler.rec.json`:
 
-- **Not listed** → Compiler is optimizing it. Do NOT add `useMemo`, `useCallback`, or `React.memo`.
-- **Listed with errors** → Continue to step 2.
+- **Not listed** → No recorded violations. Do NOT add `useMemo`, `useCallback`, or `React.memo`.
+- **Listed** → Continue to step 2.
 
 ### 2. Identify violations
 
@@ -44,11 +49,10 @@ Example output:
 
 ```
 🔍 Checking 1 file for React Compiler errors…
-⚠️ Found 4 React Compiler issues across 1 file
-
-Detailed errors:
- - src/path/to/file.tsx: Line 15: Cannot access refs during render (x2)
- - src/path/to/file.tsx: Line 28: Existing memoization could not be preserved (x2)
+Errors:
+    - src/path/to/file.tsx: Line 15: Cannot access refs during render (x2)
+    - src/path/to/file.tsx: Line 28: Existing memoization could not be preserved (x2)
+✅ No new React Compiler errors in checked files
 ```
 
 Parse the output to extract error reasons and line numbers to plan the fix.
@@ -68,8 +72,9 @@ The tool compares current errors against `.react-compiler.rec.json`:
 - **Errors increased** (exit code 1):
 
     ```
-    React Compiler errors have increased in:
-     • src/path/to/file.tsx: +2
+    ❌ React Compiler errors have increased in:
+      • src/path/to/file.tsx: +2
+
     Please fix the errors and run the command again.
     ```
 
@@ -77,10 +82,12 @@ The tool compares current errors against `.react-compiler.rec.json`:
 
     ```
     🎉 React Compiler errors have decreased in:
-     • src/path/to/file.tsx: -2
+      • src/path/to/file.tsx: -2
     ```
 
 - **No changes** (exit code 0): No output about changes, just the check summary.
+
+- **Records out of date** (exit code 1, v4 only): The records were created with a different `oxc-transform-react` version or records format. See [After a compiler upgrade](#after-a-compiler-upgrade).
 
 A quick way to identify violations visually is to install the [React Compiler Marker VSCode extension](https://marketplace.visualstudio.com/items?itemName=blazejkustra.react-compiler-marker), which highlights your components and hooks with ✨ or 🚫 emojis in real time.
 
@@ -88,7 +95,20 @@ A quick way to identify violations visually is to install the [React Compiler Ma
 
 We use [`@todoist/react-compiler-tracker`](https://github.com/todoist/react-compiler-tracker) to track modules that the compiler cannot optimize.
 
-Violations are recorded in a [`.react-compiler.rec.json`](https://github.com/todoist/todoist-web/blob/main/.react-compiler.rec.json), where each entry tracks the number of violations in that file:
+### Which tracker version does my repo use?
+
+The tracker must compile with the same React Compiler as the build, or its records won't match what ships:
+
+- **v3** compiles with Babel's `babel-plugin-react-compiler`. Use it in projects whose build compiles with Babel.
+- **v4** compiles with Oxc's `oxc-transform-react`. Use it only in projects whose build compiles with Oxc, such as Vite with `react({ compiler: ... })`. v4 is a preview release. If the installed `oxc-transform-react` is older than v4 supports, every command exits with code 1 and asks you to upgrade it.
+
+To tell which version a repo uses, check the `@todoist/react-compiler-tracker` version in `package.json`, or the `recordVersion` in `.react-compiler.rec.json`: `1` is v3, `2` is v4.
+
+### Records file
+
+Violations are recorded in a [`.react-compiler.rec.json`](https://github.com/todoist/todoist-web/blob/main/.react-compiler.rec.json), where each entry tracks the number of violations in that file.
+
+v3 (Babel) counts violations by compiler event (`CompileError`, `CompileSkip`, or `PipelineError`):
 
 ```json
 {
@@ -102,11 +122,50 @@ Violations are recorded in a [`.react-compiler.rec.json`](https://github.com/tod
 }
 ```
 
+v4 (Oxc) counts violations by severity (`Error`, `Warning`, or `Advice`), and stores the installed `oxc-transform-react` version in `compilerVersion`:
+
+```json
+{
+    "recordVersion": 2,
+    "compilerVersion": "0.163.0",
+    "files": {
+        "src/path/to/file.tsx": {
+            "Error": 3
+        }
+    }
+}
+```
+
+The tracker compares the total count per file, so the keys don't matter when checking for new violations.
+
+v4 skips `.js` files that contain JSX, because Oxc doesn't parse JSX in `.js` files. They never appear in the records.
+
 We leverage the repository's pre-commit hook ([lefthook](https://github.com/evilmartians/lefthook), [lint-staged](https://github.com/lint-staged/lint-staged), or [husky](https://github.com/typicode/husky), depending on the repository) to automatically update the records file on commit. If the numbers of errors are increased, the commit is blocked until the errors either go back to their previous levels, or if the records file is explicitly re-created. The same check is also run on CI.
 
 Once all violations in a file are fixed, the file's entry will be removed from `.react-compiler.rec.json`.
 
+### After a compiler upgrade
+
+A new compiler version can report different violations, so regenerate the records in the same change as the upgrade:
+
+```bash
+npx @todoist/react-compiler-tracker --overwrite
+```
+
+- **v3** doesn't check the compiler version. Run `--overwrite` after upgrading `babel-plugin-react-compiler`, or the pre-commit hook and CI will compare against stale counts.
+- **v4** checks it. When `compilerVersion` in the records doesn't match the installed `oxc-transform-react`, or `recordVersion` doesn't match the records format the tracker writes, `--check-files` and `--stage-record-file` exit with code 1, even when no files are passed:
+
+    ```
+    ❌ The records in .react-compiler.rec.json were created with oxc-transform-react@0.162.0, but oxc-transform-react@0.163.0 is installed.
+
+    Run the tracker with --overwrite to regenerate them.
+    ```
+
+    Run `--overwrite` when the installed `oxc-transform-react` is newer than the recorded one. When it's older, the message says to reinstall your dependencies instead, as your local install is out of date. A records format mismatch, after a tracker release that changes the format, always asks for `--overwrite`.
+
 ## Error reference
+
+The messages below come from Babel's compiler, shortened to their key phrase. Oxc's compiler reports most of them with the same wording, but some differ. Computed property keys, for example, compile without errors in Oxc.
 
 | Compiler error message                                                              | Pattern                        | Section                                          |
 | ----------------------------------------------------------------------------------- | ------------------------------ | ------------------------------------------------ |
@@ -123,12 +182,13 @@ Once all violations in a file are fixed, the file's entry will be removed from `
 | Hooks may not be referenced as normal values                                        | Hook-named props and variables | [Link](#hook-named-props-and-variables)          |
 | Cannot access variable before it is declared                                        | Function declaration order     | [Link](#function-declaration-order)              |
 | Handle TryStatement with a finalizer / without a catch clause                       | Try/catch blocks               | [Link](#trycatch-blocks)                         |
-| ThrowStatement inside try/catch not yet supported                                   | Try/catch blocks               | [Link](#trycatch-blocks)                         |
+| Support ThrowStatement inside of try/catch                                          | Try/catch blocks               | [Link](#trycatch-blocks)                         |
 | Support value blocks … within a try/catch statement                                 | Try/catch blocks               | [Link](#trycatch-blocks)                         |
 | This value cannot be modified (hook argument)                                       | Mutable objects with useMemo   | [Link](#mutable-objects-created-with-usememo)    |
 | This value cannot be modified (function return)                                     | Mutating return values         | [Link](#mutating-function-or-hook-return-values) |
 | This value cannot be modified (DOM)                                                 | DOM mutations                  | [Link](#dom-mutations)                           |
 | This value cannot be modified (test code)                                           | Render-time test mutations     | [Link](#render-time-mutations-in-test-code)      |
+| Cannot reassign variables declared outside of the component/hook                    | Render-time test mutations     | [Link](#render-time-mutations-in-test-code)      |
 
 ## Fix patterns
 
@@ -802,7 +862,7 @@ These violations occur because of what's inside the try/catch block.
 
 **ThrowStatement inside try/catch**
 
-> Reason: ThrowStatement inside try/catch not yet supported
+> Reason: (BuildHIR::lowerStatement) Support ThrowStatement inside of try/catch
 
 Throwing errors inside try blocks causes violations. Handle errors directly instead of using throw.
 
@@ -1094,9 +1154,11 @@ useLayoutEffect(
 
 ### Render-time mutations in test code
 
+> Reason: Cannot reassign variables declared outside of the component/hook
+>
 > Reason: This value cannot be modified
 
-Test files are compiled too, so patterns like mutating an external `let` variable or object property from inside a rendered component trigger this violation.
+Test files are compiled too, so patterns like reassigning an external `let` variable or mutating an external object property from inside a rendered component trigger these violations.
 
 #### Render counting with `React.Profiler`
 
@@ -1291,15 +1353,18 @@ The extracted hook must contain at least one real hook call (here, `useState`) �
 
 These methods are alternatives to the CLI tool for deeper debugging. The CLI tool (shown in [Verify the fix](#4-verify-the-fix)) is the recommended approach for day-to-day use.
 
-**Babel with Inline Logger**
+Each method has a Babel version for v3 projects and an Oxc version for v4 projects, except where noted. Match the options of your build config, such as `target`.
 
-Run a Node script that uses Babel's API with a custom logger to see exact errors:
+### Inline logger
+
+Babel: run a Node script that uses Babel's API with a custom logger to see exact errors:
 
 ```bash
 node -e "
 require('@babel/core').transformFileSync('src/path/to/file.tsx', {
   presets: ['@babel/preset-typescript', ['@babel/preset-react', { runtime: 'automatic' }]],
   plugins: [['babel-plugin-react-compiler', {
+    target: '18',
     logger: {
       logEvent(filename, event) {
         if (event.kind === 'CompileError') {
@@ -1315,9 +1380,27 @@ require('@babel/core').transformFileSync('src/path/to/file.tsx', {
 "
 ```
 
-**Compiled output inspection**
+Oxc: run a Node script that uses `oxc-transform-react` with diagnostics enabled, the same way the tracker does:
 
-To check whether the compiler memoizes a specific value, compile the file with `babel-plugin-react-compiler` and inspect the output:
+```bash
+node -e "
+const { transformSync } = require('oxc-transform-react');
+const fs = require('fs');
+const file = 'src/path/to/file.tsx';
+const { errors } = transformSync(file, fs.readFileSync(file, 'utf8'), {
+  reactCompiler: { target: '18', reportDiagnostics: true, outputMode: 'lint' },
+});
+for (const error of errors) {
+  if (error.code?.scope !== 'react-compiler') continue;
+  console.error('[' + error.severity + ']', error.message);
+  console.error(error.codeframe);
+}
+"
+```
+
+### Compiled output inspection
+
+To check whether the compiler memoizes a specific value, compile the file and inspect the output. Babel:
 
 ```bash
 node -e "
@@ -1336,15 +1419,30 @@ console.log(result.code);
 "
 ```
 
+Oxc:
+
+```bash
+node -e "
+const { transformSync } = require('oxc-transform-react');
+const fs = require('fs');
+const file = 'src/path/to/file.tsx';
+const result = transformSync(file, fs.readFileSync(file, 'utf8'), {
+  jsx: 'preserve',
+  reactCompiler: { target: '18' },
+});
+console.log(result.code);
+"
+```
+
 **Reading the output:**
 
 Successfully optimized code includes these patterns:
 
-- `import { c as _c } from "react-compiler-runtime"` at the top
+- An `_c` import at the top, from `react/compiler-runtime` (React 19 target) or `react-compiler-runtime` (React 17 and 18 targets)
 - `const $ = _c(N)` where N is the number of memo slots
-- Conditional blocks checking `$[n] !== value` for cache invalidation
+- Conditional blocks that check the cache, such as `$[n] !== value` for values that depend on inputs, or `$[n] === Symbol.for("react.memo_cache_sentinel")` for values computed once
 
-If the transpiled output lacks these patterns, the component was not optimized.
+If the transpiled output lacks the `_c` import and `const $ = _c(N)`, the component was not optimized.
 
 **Verifying a specific value is memoized:**
 
@@ -1370,7 +1468,9 @@ const sortedSections = [...sections].sort(_temp)
 
 This is the only reliable way to verify memoization for values affected by the [memoization gap with intervening hooks](#memoization-gap-with-intervening-hooks), since the compiler reports no errors for those cases.
 
-**Detecting pruned memoization via logger**
+### Detecting pruned memoization via logger
+
+> Babel only. `oxc-transform-react` doesn't report pruned memo blocks. In Oxc projects, use [compiled output inspection](#compiled-output-inspection) instead.
 
 The compiler's `CompileSuccess` event includes metrics that reveal when memoization scopes were identified but then pruned. Attach a logger that checks for `prunedMemoBlocks > 0`:
 
