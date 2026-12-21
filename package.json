@@ -142,7 +142,7 @@
         "jsdom": "31.3.0",
         "lefthook": "2.3.3",
         "npm-run-all-next": "1.4.2",
-        "oxfmt": "0.82.0",
+        "oxfmt": "0.83.0",
         "oxlint": "1.97.0",
         "publint": "0.3.25",
         "react": "19.3.1",
